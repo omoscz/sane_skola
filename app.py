@@ -1,3 +1,4 @@
+import datetime
 import re
 import urllib.parse
 
@@ -7,6 +8,7 @@ import matematika
 import cteni
 import cestina
 import anglictina
+import rozvrh
 
 st.set_page_config(page_title="Škola hrou", page_icon="🎒", layout="centered")
 
@@ -601,23 +603,83 @@ def spust_anglictinu():
         _aj_slovicka()
 
 
+# ===================== ROZVRH =====================
+
+def _bunka_rozvrhu(radky: list) -> str:
+    # Řádky buňky jdou po dvojicích předmět / učitel; učitel je tlumený.
+    if not radky:
+        return ""
+    casti = [r if i % 2 == 0 else f"<span style='opacity:0.6;font-size:0.8em'>{r}</span>"
+             for i, r in enumerate(radky)]
+    return "<br>".join(f"<b>{c}</b>" if i % 2 == 0 else c for i, c in enumerate(casti))
+
+
+def _tabulka_html(hlavicka: list, radky: list) -> str:
+    # HTML tabulka, na mobilu se dá posouvat doprava.
+    bunka = "padding:6px 12px 6px 0;vertical-align:top;border-bottom:1px solid rgba(128,128,128,0.2)"
+    html = ['<div style="overflow-x:auto;-webkit-overflow-scrolling:touch"><table style="border-collapse:collapse">',
+            "<tr>" + "".join(f'<th style="text-align:left;white-space:nowrap;{bunka}">{h}</th>' for h in hlavicka) + "</tr>"]
+    for r in radky:
+        html.append("<tr>" + "".join(f'<td style="{bunka}">{c}</td>' for c in r) + "</tr>")
+    html.append("</table></div>")
+    return "".join(html)
+
+
+def spust_rozvrh(jmeno: str):
+    data = rozvrh.ROZVRHY[jmeno]
+    dnes = datetime.date.today()
+    pondeli = rozvrh.pondeli_tydne(dnes)
+    nasledujici = pondeli + datetime.timedelta(days=7)
+
+    st.caption(f"Třída {data['trida']}")
+
+    if jmeno == "Sára":
+        # Kroužek 3D tisku je jen jednou za 14 dní — ukážeme, jak je na tom tento a příští týden.
+        for popisek, tyden in (("Tento týden" if dnes.weekday() < 5 else "Příští týden", pondeli),
+                               ("Další týden", nasledujici)):
+            if rozvrh.je_tisk_3d(tyden):
+                st.success(f"🖨️ {popisek} ({rozvrh.popis_tydne(tyden)}): 3D tisk v úterý **JE**.")
+            else:
+                st.warning(f"🖨️ {popisek} ({rozvrh.popis_tydne(tyden)}): 3D tisk v úterý **NENÍ**.")
+
+    st.subheader("🏫 Rozvrh hodin")
+    radky = []
+    for den in rozvrh.DNY:
+        dnes_znacka = " 👈" if rozvrh.DNY.index(den) == dnes.weekday() else ""
+        radky.append([f"<b>{den}{dnes_znacka}</b>"] + [_bunka_rozvrhu(h) for h in data["hodiny"][den]])
+    st.markdown(_tabulka_html(["Den"] + rozvrh.HODINY, radky), unsafe_allow_html=True)
+
+    st.subheader("⭐ Kroužky")
+    radky = []
+    for den, cas, nazev in data["krouzky"]:
+        if nazev == rozvrh.TISK_3D_NAZEV:
+            nazev += " <span style='opacity:0.6'>(jednou za 14 dní)</span>"
+        radky.append([den, cas, nazev])
+    st.markdown(_tabulka_html(["Den", "Čas", "Aktivita"], radky), unsafe_allow_html=True)
+
+
 # --- UI ---
 st.sidebar.title("🎒 Škola hrou")
 profil = st.sidebar.radio("Kdo cvičí?", ["Nela (1. třída)", "Sára (4. třída)"])
 
 if profil.startswith("Nela"):
     st.title("👧 Nela — 1. třída")
-    tab_mat, tab_cteni = st.tabs(["➕ Matematika", "📖 Čtení"])
+    tab_mat, tab_cteni, tab_rozvrh = st.tabs(["➕ Matematika", "📖 Čtení", "📅 Rozvrh"])
     with tab_mat:
         spust_matematiku("Nela", matematika.NELA_MODULY)
     with tab_cteni:
         spust_cteni()
+    with tab_rozvrh:
+        spust_rozvrh("Nela")
 else:
     st.title("🌈 Sára — 4. třída")
-    tab_mat, tab_cj, tab_aj = st.tabs(["🔢 Matematika", "✏️ Český jazyk", "🌍 Angličtina"])
+    tab_mat, tab_cj, tab_aj, tab_rozvrh = st.tabs(
+        ["🔢 Matematika", "✏️ Český jazyk", "🌍 Angličtina", "📅 Rozvrh"])
     with tab_mat:
         spust_matematiku("Sára", matematika.SARA_MODULY)
     with tab_cj:
         spust_cestinu()
     with tab_aj:
         spust_anglictinu()
+    with tab_rozvrh:
+        spust_rozvrh("Sára")

@@ -658,28 +658,36 @@ def spust_rozvrh(jmeno: str):
     st.markdown(_tabulka_html(["Den", "Čas", "Aktivita"], radky), unsafe_allow_html=True)
 
 
+def _rozvrh_panel(jmeno: str):
+    # Rozvrh je nad záložkami s předměty, ve výchozím stavu sbalený (nezabírá místo).
+    # V popisku je u Sáry rovnou vidět, jestli je tento týden 3D tisk.
+    popisek = "📅 Rozvrh a kroužky"
+    if jmeno == "Sára":
+        pondeli = rozvrh.pondeli_tydne(datetime.date.today())
+        popisek += " · 🖨️ 3D tisk tento týden " + ("JE" if rozvrh.je_tisk_3d(pondeli) else "NENÍ")
+    with st.expander(popisek, expanded=False):
+        spust_rozvrh(jmeno)
+
+
 # --- UI ---
 st.sidebar.title("🎒 Škola hrou")
 profil = st.sidebar.radio("Kdo cvičí?", ["Nela (1. třída)", "Sára (4. třída)"])
 
 if profil.startswith("Nela"):
     st.title("👧 Nela — 1. třída")
-    tab_mat, tab_cteni, tab_rozvrh = st.tabs(["➕ Matematika", "📖 Čtení", "📅 Rozvrh"])
+    _rozvrh_panel("Nela")
+    tab_mat, tab_cteni = st.tabs(["➕ Matematika", "📖 Čtení"])
     with tab_mat:
         spust_matematiku("Nela", matematika.NELA_MODULY)
     with tab_cteni:
         spust_cteni()
-    with tab_rozvrh:
-        spust_rozvrh("Nela")
 else:
     st.title("🌈 Sára — 4. třída")
-    tab_mat, tab_cj, tab_aj, tab_rozvrh = st.tabs(
-        ["🔢 Matematika", "✏️ Český jazyk", "🌍 Angličtina", "📅 Rozvrh"])
+    _rozvrh_panel("Sára")
+    tab_mat, tab_cj, tab_aj = st.tabs(["🔢 Matematika", "✏️ Český jazyk", "🌍 Angličtina"])
     with tab_mat:
         spust_matematiku("Sára", matematika.SARA_MODULY)
     with tab_cj:
         spust_cestinu()
     with tab_aj:
         spust_anglictinu()
-    with tab_rozvrh:
-        spust_rozvrh("Sára")

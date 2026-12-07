@@ -455,10 +455,30 @@ def _norm_veta(s: str) -> str:
     return " ".join(s.split())
 
 
-def preklad_ok(moje: str, spravne_list: list) -> bool:
-    """Je napsaná věta/fráze mezi uznanými variantami? (na velikost písmen a čárky nezáleží)"""
+def _bez_clenu(s: str) -> str:
+    """Odstraní členy (the / a / an) z už zjednodušené věty."""
+    return " ".join(w for w in s.split() if w not in ("the", "a", "an"))
+
+
+def preklad_vysledek(moje: str, spravne_list: list) -> str:
+    """Vyhodnotí odpověď: 'ok' (přesně), 'bez_clenu' (jen se liší členem) nebo 'spatne'.
+
+    Chybějící nebo prohozený člen (the / a / an) se nepočítá jako chyba, ale vrací
+    'bez_clenu', aby na to aplikace mohla upozornit.
+    """
     m = _norm_veta(moje)
-    return bool(m) and m in spravne_list
+    if not m:
+        return "spatne"
+    if m in spravne_list:
+        return "ok"
+    if _bez_clenu(m) in {_bez_clenu(s) for s in spravne_list}:
+        return "bez_clenu"
+    return "spatne"
+
+
+def preklad_ok(moje: str, spravne_list: list) -> bool:
+    """Je odpověď uznaná? (na velikost písmen, čárky ani členy nezáleží)"""
+    return preklad_vysledek(moje, spravne_list) != "spatne"
 
 
 def _clen(slovo: str) -> str:

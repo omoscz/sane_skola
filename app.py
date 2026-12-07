@@ -662,13 +662,9 @@ def spust_anglictinu():
         if rezim == "Doplňování":
             _aj_dopln("there", "there is / there are")
         else:
-            st.caption("Přelož českou větu do angličtiny. Stačí jedna z možností "
-                       "(např. „There is a sofa in the room.“ i „In the room, there is a sofa.“).")
             _aj_preklad("therepr", "there is / there are – překlad",
                         anglictina.there_preklad_vygeneruj, "napiš celou větu anglicky")
     elif oblast.startswith("Předložky"):
-        st.caption("Napiš anglicky, např. „na gauči“ → on the sofa. "
-                   "(in = v, on = na, under = pod, next to / by = vedle)")
         _aj_preklad("pred", "předložky", anglictina.predlozky_vygeneruj, "napiš anglicky")
     else:
         _aj_slovicka()

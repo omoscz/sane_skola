@@ -623,9 +623,14 @@ def _aj_preklad(klic: str, nazev: str, generator, popisek: str):
     chyby = []
     for i, p in enumerate(test["polozky"]):
         moje = st.session_state.get(f"aj_{klic}_{tid}_{i}", "")
-        if anglictina.preklad_ok(moje, p["spravne"]):
+        vysledek = anglictina.preklad_vysledek(moje, p["spravne"])
+        if vysledek != "spatne":
             skore += 1
             st.markdown(f"✅ **{i + 1}.** {p['cz']}  →  **{p['ukazka']}**")
+            if vysledek == "bez_clenu":
+                # Člen (the / a / an) nechybí jako chyba, jen na něj upozorníme.
+                st.caption(f"⚠️ Pozor na člen (the / a / an): napsáno „{moje.strip()}“, "
+                           "správně je s členem. Tentokrát se to počítá jako správně.")
         else:
             st.markdown(f"❌ **{i + 1}.** {p['cz']}  →  tvoje: {moje or '—'} · správně: **{p['ukazka']}**")
             chyby.append((p["cz"], moje or "—", p["ukazka"]))

@@ -586,11 +586,65 @@ def _aj_slovicka():
     whatsapp_odkazy("Sára", "Angličtina – slovíčka", skore, pocet, chyby)
 
 
+def _aj_preklad(klic: str, nazev: str, generator, popisek: str):
+    # Překladové cvičení: česká věta/fráze nahoře, odpověď se píše anglicky.
+    # Uznává se každá z předpočítaných správných variant (p["spravne"]).
+    pocet = st.slider("Počet příkladů", min_value=1, max_value=20, value=8, key=f"aj_{klic}_pocet")
+    if st.button("🎲 Vygenerovat", type="primary", key=f"aj_{klic}_gen"):
+        tid = st.session_state.get(f"aj_{klic}_tid", 0) + 1
+        st.session_state[f"aj_{klic}_tid"] = tid
+        st.session_state[f"aj_{klic}_test"] = {
+            "polozky": generator(pocet), "tid": tid, "zkont": False,
+        }
+
+    test = st.session_state.get(f"aj_{klic}_test")
+    if not test:
+        return
+    tid = test["tid"]
+    st.write("---")
+    zkont = test.get("zkont")
+
+    for i, p in enumerate(test["polozky"]):
+        moje = st.session_state.get(f"aj_{klic}_{tid}_{i}", "")
+        barva = CERVENA if (zkont and not anglictina.preklad_ok(moje, p["spravne"])) else None
+        velky_text(f"{i + 1}.&nbsp;&nbsp;{p['cz']}", "1.4rem", barva=barva)
+        st.text_input(popisek, key=f"aj_{klic}_{tid}_{i}", label_visibility="collapsed",
+                      placeholder=popisek)
+        st.write("")
+
+    if st.button("✅ Zkontrolovat", type="primary", key=f"aj_{klic}_check_{tid}"):
+        test["zkont"] = True
+        st.rerun()
+    if not test.get("zkont"):
+        return
+
+    st.write("---")
+    skore = 0
+    chyby = []
+    for i, p in enumerate(test["polozky"]):
+        moje = st.session_state.get(f"aj_{klic}_{tid}_{i}", "")
+        if anglictina.preklad_ok(moje, p["spravne"]):
+            skore += 1
+            st.markdown(f"✅ **{i + 1}.** {p['cz']}  →  **{p['ukazka']}**")
+        else:
+            st.markdown(f"❌ **{i + 1}.** {p['cz']}  →  tvoje: {moje or '—'} · správně: **{p['ukazka']}**")
+            chyby.append((p["cz"], moje or "—", p["ukazka"]))
+
+    pocet = len(test["polozky"])
+    st.write("---")
+    velky_text(f"Skóre: {skore} / {pocet}", "1.6rem")
+    if skore == pocet:
+        st.balloons()
+        st.success("🎉 Všechno správně! Výborně!")
+    st.write("---")
+    whatsapp_odkazy("Sára", f"Angličtina – {nazev}", skore, pocet, chyby)
+
+
 def spust_anglictinu():
     oblast = st.selectbox(
         "Vyber oblast",
         ["Tázací slova (WH)", "Slovesa (to be / have got / can)",
-         "There is / There are", "Slovíčka"],
+         "There is / There are", "Předložky (in / on / under / next to)", "Slovíčka"],
         key="aj_oblast",
     )
     if oblast.startswith("Tázací"):
@@ -598,7 +652,19 @@ def spust_anglictinu():
     elif oblast.startswith("Slovesa"):
         _aj_dopln("slovesa", "slovesa")
     elif oblast.startswith("There"):
-        _aj_dopln("there", "there is / there are")
+        rezim = st.radio("Co trénujeme?", ["Doplňování", "Překlad"], horizontal=True,
+                         key="aj_there_rezim")
+        if rezim == "Doplňování":
+            _aj_dopln("there", "there is / there are")
+        else:
+            st.caption("Přelož českou větu do angličtiny. Stačí jedna z možností "
+                       "(např. „There is a sofa in the room.“ i „In the room, there is a sofa.“).")
+            _aj_preklad("therepr", "there is / there are – překlad",
+                        anglictina.there_preklad_vygeneruj, "napiš celou větu anglicky")
+    elif oblast.startswith("Předložky"):
+        st.caption("Napiš anglicky, např. „na gauči“ → on the sofa. "
+                   "(in = v, on = na, under = pod, next to / by = vedle)")
+        _aj_preklad("pred", "předložky", anglictina.predlozky_vygeneruj, "napiš anglicky")
     else:
         _aj_slovicka()
 

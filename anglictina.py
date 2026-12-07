@@ -1,5 +1,6 @@
 # anglictina.py — lokální cvičení angličtiny pro 4. třídu (bez AI)
 import random
+import re
 import unicodedata
 
 # ============================================================
@@ -323,3 +324,235 @@ def voc_ok(moje, spravne_list, smer):
     if not m:
         return False
     return m in {norm(x) for x in spravne_list}
+
+
+# ============================================================
+# 4) Předložky (in / on / under / next to, by) a překlad vět s There is / There are
+#    Věty se skládají z míst (kde něco je) a věcí (co tam je). U každého místa je
+#    u každé předložky seznam věcí, které tam dávají smysl (ať nevznikají nesmysly
+#    typu "postel v koupelně na stole").
+# ============================================================
+
+# Anglické předložky; "next" = next to / by (obojí se uznává).
+PREDLOZKY_EN = {"in": ["in"], "on": ["on"], "under": ["under"], "next": ["next to", "by"]}
+
+# Věci: anglicky (jednotné číslo) -> (česky 1. p. j. č., česky 1. p. mn. č., rod, anglicky mn. č.)
+VECI = {
+    "apple": ("jablko", "jablka", "n", "apples"),
+    "banana": ("banán", "banány", "m", "bananas"),
+    "orange": ("pomeranč", "pomeranče", "m", "oranges"),
+    "pear": ("hruška", "hrušky", "f", "pears"),
+    "strawberry": ("jahoda", "jahody", "f", "strawberries"),
+    "lemon": ("citron", "citrony", "m", "lemons"),
+    "carrot": ("mrkev", "mrkve", "f", "carrots"),
+    "tomato": ("rajče", "rajčata", "n", "tomatoes"),
+    "cucumber": ("okurka", "okurky", "f", "cucumbers"),
+    "onion": ("cibule", "cibule", "f", "onions"),
+    "watermelon": ("meloun", "melouny", "m", "watermelons"),
+    "lamp": ("lampa", "lampy", "f", "lamps"),
+    "flower": ("kytka", "kytky", "f", "flowers"),
+    "book": ("kniha", "knihy", "f", "books"),
+    "box": ("krabice", "krabice", "f", "boxes"),
+    "bag": ("taška", "tašky", "f", "bags"),
+    "ball": ("míč", "míče", "m", "balls"),
+    "pillow": ("polštář", "polštáře", "m", "pillows"),
+    "blanket": ("deka", "deky", "f", "blankets"),
+    "cat": ("kočka", "kočky", "f", "cats"),
+    "dog": ("pes", "psi", "m", "dogs"),
+    "chair": ("židle", "židle", "f", "chairs"),
+    "table": ("stůl", "stoly", "m", "tables"),
+    "bed": ("postel", "postele", "f", "beds"),
+    "car": ("auto", "auta", "n", "cars"),
+    "bike": ("kolo", "kola", "n", "bikes"),
+    "tree": ("strom", "stromy", "m", "trees"),
+}
+
+_JIDLO = ["apple", "banana", "orange", "pear", "strawberry", "lemon", "carrot", "tomato",
+          "cucumber", "onion", "watermelon"]
+_ZVIRATA = ["cat", "dog"]
+
+# Místa: en = přijatelné anglické názvy, kde = {předložka: (česká fráze, věci, které tam smí být)}
+MISTA = [
+    {"en": ["kitchen"], "kde": {"in": ("v kuchyni", _JIDLO + _ZVIRATA + [
+        "lamp", "flower", "book", "box", "bag", "ball", "chair", "table"])}},
+    {"en": ["living room"], "kde": {"in": ("v obýváku", _ZVIRATA + [
+        "lamp", "flower", "book", "box", "ball", "chair", "table", "pillow", "blanket", "bag"])}},
+    {"en": ["bedroom"], "kde": {"in": ("v ložnici", _ZVIRATA + [
+        "bed", "lamp", "pillow", "blanket", "book", "box", "bag", "chair", "table", "flower"])}},
+    {"en": ["bathroom"], "kde": {"in": ("v koupelně", ["lamp", "flower", "box", "bag", "ball", "cat"])}},
+    {"en": ["garage"], "kde": {"in": ("v garáži", ["car", "bike", "box", "bag", "ball", "dog", "cat"])}},
+    {"en": ["garden"], "kde": {"in": ("v zahradě", [
+        "tree", "flower", "bike", "ball", "chair", "table", "dog", "cat"])}},
+    {"en": ["room"], "kde": {"in": ("v pokoji", _ZVIRATA + [
+        "chair", "table", "bed", "lamp", "flower", "book", "box", "bag", "ball", "pillow", "blanket"])}},
+    {"en": ["attic"], "kde": {"in": ("na půdě", ["box", "bag", "book", "lamp", "chair", "table"])}},
+    {"en": ["bag"], "kde": {"in": ("v tašce", ["book", "ball", "apple", "banana", "orange", "pear", "lemon"])}},
+    {"en": ["box"], "kde": {"in": ("v krabici", [
+        "ball", "book", "cat", "apple", "pear", "pillow", "blanket"])}},
+    {"en": ["wardrobe"], "kde": {
+        "in": ("ve skříni", ["bag", "box", "pillow", "blanket", "ball"]),
+        "next": ("vedle skříně", ["chair", "table", "bed", "lamp", "bag"])}},
+    {"en": ["car"], "kde": {
+        "in": ("v autě", ["bag", "box", "ball", "dog", "cat", "pillow"]),
+        "next": ("vedle auta", ["bike", "dog", "tree", "box", "cat"])}},
+    {"en": ["pool"], "kde": {
+        "in": ("v bazénu", ["ball", "dog"]),
+        "next": ("vedle bazénu", ["chair", "table", "flower", "dog", "cat", "tree", "ball"])}},
+    {"en": ["table"], "kde": {
+        "on": ("na stole", _JIDLO + ["lamp", "flower", "book", "box", "bag", "ball", "cat"]),
+        "under": ("pod stolem", ["bag", "box", "ball", "cat", "dog", "chair"]),
+        "next": ("vedle stolu", ["chair", "lamp", "flower", "bag", "dog", "cat"])}},
+    {"en": ["sofa", "couch"], "kde": {
+        "on": ("na gauči", ["pillow", "blanket", "book", "bag", "cat", "dog"]),
+        "under": ("pod gaučem", ["ball", "box", "bag", "cat"]),
+        "next": ("vedle gauče", ["lamp", "table", "chair", "flower", "bag", "dog"])}},
+    {"en": ["bed"], "kde": {
+        "on": ("na posteli", ["pillow", "blanket", "book", "bag", "cat", "dog"]),
+        "under": ("pod postelí", ["box", "bag", "ball", "cat", "dog", "book"]),
+        "next": ("vedle postele", ["lamp", "table", "chair", "bag", "dog", "cat", "box"])}},
+    {"en": ["chair"], "kde": {
+        "on": ("na židli", ["bag", "pillow", "blanket", "cat", "book"]),
+        "under": ("pod židlí", ["bag", "ball", "cat", "box", "dog"]),
+        "next": ("vedle židle", ["table", "lamp", "bag", "dog", "flower", "cat"])}},
+    {"en": ["shelf"], "kde": {
+        "on": ("na poličce", ["book", "flower", "lamp", "box", "ball", "apple", "banana", "orange", "pear"]),
+        "under": ("pod poličkou", ["box", "bag", "ball", "cat", "dog"]),
+        "next": ("vedle poličky", ["chair", "table", "lamp", "flower", "bag", "box", "dog"])}},
+    {"en": ["window"], "kde": {
+        "on": ("na okně", ["flower", "cat", "lamp"]),
+        "under": ("pod oknem", ["table", "chair", "bed", "flower"]),
+        "next": ("vedle okna", ["chair", "table", "bed", "lamp", "flower"])}},
+    {"en": ["door"], "kde": {
+        "next": ("vedle dveří", ["chair", "table", "lamp", "flower", "bag", "dog", "cat", "bike"])}},
+    {"en": ["tree"], "kde": {
+        "on": ("na stromě", ["cat"]),
+        "under": ("pod stromem", ["chair", "table", "dog", "cat", "ball", "bike", "flower"]),
+        "next": ("vedle stromu", ["chair", "table", "dog", "cat", "bike", "flower"])}},
+    {"en": ["bookcase"], "kde": {
+        "next": ("vedle knihovny", ["chair", "table", "lamp", "flower", "bag", "dog", "cat"])}},
+]
+
+# Číslovky pro "jsou": počet -> (anglicky, česky pro rod m, česky pro rod ž/s)
+_CISLOVKY = {2: ("two", "dva", "dvě"), 3: ("three", "tři", "tři"), 4: ("four", "čtyři", "čtyři")}
+
+
+def _znama_slova() -> set:
+    """Všechna anglická slova ze slovníčků (malými písmeny) — ke slovům mimo ně se přidá nápověda."""
+    return {en.lower() for polozky in SLOVICKA.values() for w in polozky for en in w["en"]}
+
+
+def _napoveda(*slova: str) -> str:
+    """Nápověda v závorce pro slova, která ve slovníčcích ještě nejsou, např. ' (box)'."""
+    znama = _znama_slova()
+    chybi = [s for s in slova if s not in znama]
+    return f" ({', '.join(chybi)})" if chybi else ""
+
+
+def _norm_veta(s: str) -> str:
+    """Zjednoduší větu pro porovnání: malá písmena, bez interpunkce, jedna mezera."""
+    s = (s or "").lower().replace("’", "'")
+    s = re.sub(r"[.,!?;:]", " ", s)
+    return " ".join(s.split())
+
+
+def preklad_ok(moje: str, spravne_list: list) -> bool:
+    """Je napsaná věta/fráze mezi uznanými variantami? (na velikost písmen a čárky nezáleží)"""
+    m = _norm_veta(moje)
+    return bool(m) and m in spravne_list
+
+
+def _clen(slovo: str) -> str:
+    """Neurčitý člen: 'an' před samohláskou, jinak 'a'."""
+    return "an" if slovo[0] in "aeiou" else "a"
+
+
+def _cap(text: str) -> str:
+    """První písmeno velké (zbytek beze změny)."""
+    return text[:1].upper() + text[1:]
+
+
+def _vyber_kde() -> tuple:
+    """Náhodně vybere (místo, předložka, česká fráze, věc) — vždy smysluplnou kombinaci."""
+    misto = random.choice(MISTA)
+    prep = random.choice(list(misto["kde"].keys()))
+    cz_fraze, veci = misto["kde"][prep]
+    vec = random.choice([v for v in veci if v not in misto["en"]])
+    return misto, prep, cz_fraze, vec
+
+
+def _pp_varianty(misto: dict, prep: str) -> list:
+    """Všechny uznané anglické předložkové fráze, např. ['on the sofa', 'on the couch']."""
+    return [f"{p} the {n}" for p in PREDLOZKY_EN[prep] for n in misto["en"]]
+
+
+def predlozky_vygeneruj(pocet: int) -> list:
+    """Cvičení na předložky: česká fráze (např. 'na gauči') -> anglicky ('on the sofa')."""
+    polozky: list = []
+    videno: set = set()
+    pokusy = 0
+    while len(polozky) < pocet and pokusy < pocet * 30:
+        pokusy += 1
+        misto, prep, cz_fraze, _ = _vyber_kde()
+        if cz_fraze in videno and len(videno) < 20:
+            continue
+        videno.add(cz_fraze)
+        varianty = _pp_varianty(misto, prep)
+        polozky.append({
+            "typ": "preklad",
+            "cz": cz_fraze + _napoveda(misto["en"][0]),
+            "spravne": [_norm_veta(v) for v in varianty],
+            "ukazka": " / ".join(varianty),
+        })
+    return polozky
+
+
+def _there_veta(misto: dict, prep: str, cz_fraze: str, vec: str) -> dict:
+    """Složí jednu větu s There is / There are (nebo 'The X is ...') česky i anglicky."""
+    cz_sg, cz_pl, rod, en_pl = VECI[vec]
+    pp = _pp_varianty(misto, prep)
+    hint = _napoveda(vec, misto["en"][0])
+
+    if random.random() < 0.2:  # určitá věc: "Stůl je v pokoji." -> The table is in the room.
+        mnozne = random.random() < 0.4
+        cz = f"{_cap(cz_pl if mnozne else cz_sg)} {'jsou' if mnozne else 'je'} {cz_fraze}."
+        podmet = f"the {en_pl if mnozne else vec}"
+        sloveso = "are" if mnozne else "is"
+        spravne = [f"{podmet} {sloveso} {p}" for p in pp]
+        ukazka = f"{_cap(podmet)} {sloveso} {pp[0]}."
+        return {"typ": "preklad", "cz": cz + hint, "spravne": [_norm_veta(s) for s in spravne],
+                "ukazka": ukazka}
+
+    pocet = random.choice([1, 1, 1, 2, 3, 4])  # jednotné číslo je nejčastější
+    if pocet == 1:
+        cz_vec, en_vec, be, cz_be = cz_sg, f"{_clen(vec)} {vec}", "is", "je"
+        zacatky = ["there is", "there's"]
+    else:
+        en_cisl, cz_m, cz_fn = _CISLOVKY[pocet]
+        cz_vec = f"{cz_m if rod == 'm' else cz_fn} {cz_pl}"
+        en_vec, be, cz_be = f"{en_cisl} {en_pl}", "are", "jsou"
+        zacatky = ["there are"]
+    cz = f"{_cap(cz_fraze)} {cz_be} {cz_vec}."
+    spravne: list = []
+    for p in pp:
+        for t in zacatky:
+            spravne.append(f"{t} {en_vec} {p}")   # There is a sofa in the room.
+            spravne.append(f"{p} {t} {en_vec}")   # In the room, there is a sofa.
+    ukazka = f"There {be} {en_vec} {pp[0]}. / {_cap(pp[0])}, there {be} {en_vec}."
+    return {"typ": "preklad", "cz": cz + hint, "spravne": [_norm_veta(s) for s in spravne],
+            "ukazka": ukazka}
+
+
+def there_preklad_vygeneruj(pocet: int) -> list:
+    """Překlad vět: česká věta s 'je/jsou' + předložka + slovíčko -> anglicky (There is/are ...)."""
+    polozky: list = []
+    videno: set = set()
+    pokusy = 0
+    while len(polozky) < pocet and pokusy < pocet * 30:
+        pokusy += 1
+        misto, prep, cz_fraze, vec = _vyber_kde()
+        veta = _there_veta(misto, prep, cz_fraze, vec)
+        if veta["cz"] in videno and len(videno) < 40:
+            continue
+        videno.add(veta["cz"])
+        polozky.append(veta)
+    return polozky

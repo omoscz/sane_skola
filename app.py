@@ -568,7 +568,7 @@ def _aj_slovicka():
     chyby = []
     for i, p in enumerate(test["polozky"]):
         moje = st.session_state.get(f"aj_voc_{tid}_{i}", "")
-        spravne_str = " / ".join(p["spravne"])
+        spravne_str = p.get("ukazka") or " / ".join(p["spravne"])
         if anglictina.voc_ok(moje, p["spravne"], smer):
             skore += 1
             st.markdown(f"✅ {p['otazka']}  →  **{spravne_str}**")

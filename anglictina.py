@@ -147,6 +147,12 @@ SLOVICKA = {
         {"en": ["bed"], "vysl": "[bed]", "cz": ["postel"]},
         {"en": ["sofa"], "vysl": "[soufa]", "cz": ["pohovka", "gauč"]},
         {"en": ["lamp"], "vysl": "[lemp]", "cz": ["lampa"]},
+        {"en": ["downstairs"], "vysl": "[daunstérs]", "cz": ["dole", "dolů", "v přízemí"]},
+        {"en": ["upstairs"], "vysl": "[apstérs]", "cz": ["nahoře", "nahoru", "v patře"]},
+        {"en": ["floors"], "vysl": "[flórz]", "cz": ["patra", "podlahy"]},
+        {"en": ["balcony"], "vysl": "[belkoni]", "cz": ["balkon"]},
+        {"en": ["village"], "vysl": "[vilidž]", "cz": ["vesnice"]},
+        {"en": ["street"], "vysl": "[strít]", "cz": ["ulice"]},
         {"en": ["attic"], "vysl": "[etik]", "cz": ["půda"]},
         {"en": ["chimney"], "vysl": "[čimni]", "cz": ["komín"]},
         {"en": ["dining room"], "vysl": "[dajning rúm]", "cz": ["jídelna"]},
@@ -229,7 +235,42 @@ SLOVICKA = {
         {"en": ["honest"], "vysl": "[onist]", "cz": ["upřímný", "čestný", "poctivý"]},
         {"en": ["lazy"], "vysl": "[lejzi]", "cz": ["líný"]},
     ],
+    "Číslovky": [
+        {"en": ["zero"], "vysl": "[zíro]", "cz": ["nula", "0"]},
+        {"en": ["one"], "vysl": "[van]", "cz": ["jedna", "1"]},
+        {"en": ["two"], "vysl": "[tú]", "cz": ["dva", "dvě", "2"]},
+        {"en": ["three"], "vysl": "[thrí]", "cz": ["tři", "3"]},
+        {"en": ["four"], "vysl": "[fór]", "cz": ["čtyři", "4"]},
+        {"en": ["five"], "vysl": "[fajv]", "cz": ["pět", "5"]},
+        {"en": ["six"], "vysl": "[siks]", "cz": ["šest", "6"]},
+        {"en": ["seven"], "vysl": "[sevn]", "cz": ["sedm", "7"]},
+        {"en": ["eight"], "vysl": "[ejt]", "cz": ["osm", "8"]},
+        {"en": ["nine"], "vysl": "[najn]", "cz": ["devět", "9"]},
+        {"en": ["ten"], "vysl": "[ten]", "cz": ["deset", "10"]},
+        {"en": ["twenty"], "vysl": "[tventy]", "cz": ["dvacet", "20"]},
+        {"en": ["thirty"], "vysl": "[thérty]", "cz": ["třicet", "30"]},
+        {"en": ["forty"], "vysl": "[fórty]", "cz": ["čtyřicet", "40"]},
+        {"en": ["fifty"], "vysl": "[fifty]", "cz": ["padesát", "50"]},
+        {"en": ["sixty"], "vysl": "[siksty]", "cz": ["šedesát", "60"]},
+        {"en": ["seventy"], "vysl": "[sevnty]", "cz": ["sedmdesát", "70"]},
+        {"en": ["eighty"], "vysl": "[ejty]", "cz": ["osmdesát", "80"]},
+        {"en": ["ninety"], "vysl": "[najnty]", "cz": ["devadesát", "90"]},
+        {"en": ["one hundred", "hundred"], "vysl": "[van handred]", "cz": ["sto", "100"]},
+    ],
 }
+
+NAZEV_CISLOVKY = "Číslovky"
+
+_EN_DO_19 = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+             "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+             "eighteen", "nineteen"]
+_EN_DESITKY = {2: "twenty", 3: "thirty", 4: "forty", 5: "fifty", 6: "sixty", 7: "seventy",
+               8: "eighty", 9: "ninety"}
+_CZ_DO_19 = ["nula", "jedna", "dva", "tři", "čtyři", "pět", "šest", "sedm", "osm", "devět", "deset",
+             "jedenáct", "dvanáct", "třináct", "čtrnáct", "patnáct", "šestnáct", "sedmnáct",
+             "osmnáct", "devatenáct"]
+_CZ_DESITKY = {2: "dvacet", 3: "třicet", 4: "čtyřicet", 5: "padesát", 6: "šedesát", 7: "sedmdesát",
+               8: "osmdesát", 9: "devadesát"}
 
 
 # ============================================================
@@ -281,17 +322,59 @@ def _vsechna_en_pro_cz(cz_slovo: str) -> list:
     return vysledek
 
 
+def cislo_en_varianty(n: int) -> list:
+    """Uznané anglické zápisy čísla 0–100: 'twenty-two', 'twenty two', 'twentytwo' (u 100 i 'a hundred')."""
+    if n == 100:
+        return ["one hundred", "a hundred", "hundred", "onehundred", "ahundred"]
+    if n < 20:
+        return [_EN_DO_19[n]]
+    desitky, jednotky = divmod(n, 10)
+    if jednotky == 0:
+        return [_EN_DESITKY[desitky]]
+    d, j = _EN_DESITKY[desitky], _EN_DO_19[jednotky]
+    return [f"{d}-{j}", f"{d} {j}", f"{d}{j}"]
+
+
+def cislo_cz(n: int) -> str:
+    """České slovo pro číslo 0–100, např. 'dvacet dva'."""
+    if n == 100:
+        return "sto"
+    if n < 20:
+        return _CZ_DO_19[n]
+    desitky, jednotky = divmod(n, 10)
+    return _CZ_DESITKY[desitky] + (f" {_CZ_DO_19[jednotky]}" if jednotky else "")
+
+
+def _cislo_polozka(n: int, smer: str) -> dict:
+    """Jedna položka testu s číslem: česky -> napiš číslo anglicky, anglicky -> napiš číslo (číslicí nebo slovem)."""
+    en = cislo_en_varianty(n)
+    if smer == "cz2en":
+        return {"typ": "voc", "otazka": str(n), "spravne": en, "ukazka": en[0],
+                "smer": smer, "vysl": ""}
+    cz = cislo_cz(n)
+    return {"typ": "voc", "otazka": en[0], "spravne": [str(n), cz], "ukazka": f"{n} ({cz})",
+            "smer": smer, "vysl": ""}
+
+
 def slovicka_test_vygeneruj(sekce_list, smer, pocet):
     zasoba = []
     for s in sekce_list:
-        zasoba += SLOVICKA.get(s, [])
+        if s != NAZEV_CISLOVKY:
+            zasoba += SLOVICKA.get(s, [])
+    if NAZEV_CISLOVKY in sekce_list:
+        # Číslovky se negenerují z pevného seznamu, ale jako libovolné číslo 0–100 (None = zástupce).
+        ostatni_sekce = len(sekce_list) - 1
+        zasoba += [None] * (round(len(zasoba) / ostatni_sekce) if ostatni_sekce else pocet)
     if not zasoba:
         return []
     random.shuffle(zasoba)
     vyber = zasoba[:pocet] if pocet <= len(zasoba) else [random.choice(zasoba) for _ in range(pocet)]
+    cisla = random.sample(range(101), min(vyber.count(None), 101))
     polozky = []
     for w in vyber:
-        if smer == "cz2en":
+        if w is None:
+            polozky.append(_cislo_polozka(cisla.pop() if cisla else random.randint(0, 100), smer))
+        elif smer == "cz2en":
             polozky.append({"typ": "voc", "otazka": w["cz"][0],
                             "spravne": _vsechna_en_pro_cz(w["cz"][0]),
                             "smer": smer, "vysl": w["vysl"]})
